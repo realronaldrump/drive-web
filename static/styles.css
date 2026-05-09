@@ -60,26 +60,6 @@ svg {
   display: block;
 }
 
-.login-view {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background:
-    linear-gradient(180deg, rgba(28, 107, 99, 0.08), transparent 38%),
-    radial-gradient(circle at 16% 12%, rgba(196, 140, 37, 0.12), transparent 30%),
-    var(--bg);
-}
-
-.login-card {
-  width: min(100%, 380px);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 30px;
-}
-
 .brand-mark {
   width: 44px;
   height: 44px;
@@ -92,13 +72,6 @@ svg {
 .brand-mark.small {
   width: 34px;
   height: 34px;
-}
-
-.login-card h1 {
-  margin: 18px 0 22px;
-  font-size: 28px;
-  line-height: 1.1;
-  letter-spacing: 0;
 }
 
 label {
@@ -155,10 +128,6 @@ input:focus {
 
 .danger-fill {
   background: var(--danger);
-}
-
-.full {
-  width: 100%;
 }
 
 .form-error {

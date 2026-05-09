@@ -37,7 +37,6 @@ const icons = {
     '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.5 5.5 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.5A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.5Z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/>',
   image:
     '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
-  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
   move: '<path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>',
   pdf:
     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 16h1.5a1.5 1.5 0 0 0 0-3H8v5"/><path d="M13 13v5h1.2a2.8 2.8 0 0 0 0-5Z"/><path d="M18 13h-2v5"/>',
@@ -75,14 +74,10 @@ function isFileDrag(event) {
 async function apiJson(url, options = {}) {
   const headers = options.body instanceof FormData ? {} : { "Content-Type": "application/json" };
   const response = await fetch(url, {
-    credentials: "same-origin",
     ...options,
     headers: { ...headers, ...(options.headers || {}) },
   });
   const payload = await response.json().catch(() => ({}));
-  if (response.status === 401) {
-    showLogin();
-  }
   if (!response.ok) {
     throw new Error(payload.error || response.statusText);
   }
@@ -153,26 +148,8 @@ function toast(message, type = "info") {
   setTimeout(() => node.remove(), 4200);
 }
 
-function showLogin() {
-  $("#loginView").hidden = false;
-  $("#appView").hidden = true;
-  $("#password").value = "";
-  setTimeout(() => $("#username").focus(), 0);
-}
-
-function showApp() {
-  $("#loginView").hidden = true;
-  $("#appView").hidden = false;
-}
-
-async function initSession() {
-  try {
-    await apiJson("/api/me");
-    showApp();
-    await Promise.all([loadHealth(), loadList("/")]);
-  } catch {
-    showLogin();
-  }
+async function initApp() {
+  await Promise.all([loadHealth(), loadList("/")]);
 }
 
 async function loadHealth() {
@@ -596,7 +573,6 @@ async function downloadSelected() {
   }
   const response = await fetch("/api/zip", {
     method: "POST",
-    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: jsonBody({ paths: entries.map((entry) => entry.path) }),
   });
@@ -732,7 +708,6 @@ async function uploadFiles(fileList, overwrite = false) {
   const status = await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/upload?path=${encodePath(state.path)}&overwrite=${overwrite ? "1" : "0"}`);
-    xhr.withCredentials = true;
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
         showProgress("Uploading", (event.loaded / event.total) * 100);
@@ -782,32 +757,8 @@ function wireEvents() {
   setButton($("#moveButton"), "move", "Move");
   setButton($("#deleteButton"), "trash", "Delete");
   $("#refreshButton").innerHTML = icon("refresh");
-  $("#logoutButton").innerHTML = icon("logout");
   $("#upButton").innerHTML = icon("arrow-up");
   fillIconTargets();
-
-  $("#loginForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    $("#loginError").textContent = "";
-    try {
-      await apiJson("/api/login", {
-        method: "POST",
-        body: jsonBody({
-          username: $("#username").value,
-          password: $("#password").value,
-        }),
-      });
-      showApp();
-      await Promise.all([loadHealth(), loadList("/")]);
-    } catch (error) {
-      $("#loginError").textContent = error.message;
-    }
-  });
-
-  $("#logoutButton").addEventListener("click", async () => {
-    await apiJson("/api/logout", { method: "POST", body: "{}" }).catch(() => {});
-    showLogin();
-  });
 
   $("#refreshButton").addEventListener("click", () => {
     Promise.all([loadHealth(), loadList(state.path)]).catch((error) => toast(error.message, "error"));
@@ -892,5 +843,5 @@ function wireEvents() {
 
 document.addEventListener("DOMContentLoaded", () => {
   wireEvents();
-  initSession();
+  initApp().catch((error) => toast(error.message, "error"));
 });

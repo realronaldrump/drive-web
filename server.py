@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 import argparse
-import base64
 import cgi
 import contextlib
-import hashlib
-import hmac
-import http.cookies
 import http.server
 import json
 import mimetypes
 import os
 import posixpath
-import secrets
 import shutil
 import socket
 import subprocess
@@ -28,15 +23,11 @@ APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 DEFAULT_ROOT = "/mnt/seagate20tb"
 DEFAULT_PORT = 8765
-SESSION_SECONDS = 60 * 60 * 24 * 30
 TEXT_PREVIEW_BYTES = 1024 * 1024
 COPY_BUFFER_BYTES = 1024 * 1024
 FOLDER_SIZE_WORKER_COUNT = 3
 
 ROOT = Path(os.environ.get("DRIVEWEB_ROOT", DEFAULT_ROOT)).resolve()
-CONFIG_PATH = Path(
-    os.environ.get("DRIVEWEB_CONFIG", str(Path.home() / ".config" / "drive-web" / "config.json"))
-)
 
 FOLDER_SIZE_CACHE = {}
 FOLDER_SIZE_QUEUE = queue.Queue()
@@ -53,115 +44,6 @@ class ApiError(Exception):
 
 def now():
     return int(time.time())
-
-
-def b64(data):
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
-
-
-def unb64(data):
-    padded = data + "=" * (-len(data) % 4)
-    return base64.urlsafe_b64decode(padded.encode("ascii"))
-
-
-def hash_password(password, salt=None, iterations=310000):
-    salt = salt or secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
-    return f"pbkdf2_sha256${iterations}${b64(salt)}${b64(digest)}"
-
-
-def verify_password(password, encoded):
-    try:
-        algorithm, iteration_text, salt_text, digest_text = encoded.split("$", 3)
-        if algorithm != "pbkdf2_sha256":
-            return False
-        iterations = int(iteration_text)
-        expected = unb64(digest_text)
-        actual = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), unb64(salt_text), iterations
-        )
-        return hmac.compare_digest(actual, expected)
-    except Exception:
-        return False
-
-
-def load_config():
-    if not CONFIG_PATH.exists():
-        password = secrets.token_urlsafe(18)
-        create_config("davis", password, overwrite=False)
-        print(f"drive-web generated credentials: username=davis password={password}", flush=True)
-
-    with CONFIG_PATH.open("r", encoding="utf-8") as fh:
-        data = json.load(fh)
-    if "session_secret" not in data:
-        data["session_secret"] = secrets.token_urlsafe(48)
-        write_config(data)
-    return data
-
-
-def write_config(data):
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG_PATH.with_suffix(".tmp")
-    with tmp.open("w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2)
-        fh.write("\n")
-    os.chmod(tmp, 0o600)
-    tmp.replace(CONFIG_PATH)
-
-
-def create_config(username, password, overwrite=False):
-    if CONFIG_PATH.exists() and not overwrite:
-        return False
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    data = {
-        "username": username,
-        "password_hash": hash_password(password),
-        "session_secret": secrets.token_urlsafe(48),
-        "created_at": now(),
-    }
-    write_config(data)
-    return True
-
-
-def create_session_token(username):
-    payload = {
-        "u": username,
-        "e": now() + SESSION_SECONDS,
-    }
-    payload_text = json.dumps(payload, separators=(",", ":"))
-    encoded_payload = b64(payload_text.encode("utf-8"))
-    signature = hmac.new(
-        CONFIG["session_secret"].encode("utf-8"),
-        encoded_payload.encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()
-    return f"{encoded_payload}.{signature}"
-
-
-def verify_session_token(token):
-    try:
-        encoded_payload, signature = token.split(".", 1)
-    except ValueError:
-        return None
-    expected = hmac.new(
-        CONFIG["session_secret"].encode("utf-8"),
-        encoded_payload.encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()
-    if not hmac.compare_digest(signature, expected):
-        return None
-    try:
-        payload = json.loads(unb64(encoded_payload).decode("utf-8"))
-    except Exception:
-        return None
-    username = payload.get("u")
-    expires = int(payload.get("e", 0))
-    if username != CONFIG["username"] or expires < now():
-        return None
-    return username
-
-
-CONFIG = None
 
 
 def clean_rel_path(value):
@@ -430,35 +312,9 @@ class DriveWebHandler(http.server.BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             raise ApiError(400, "Invalid JSON")
 
-    def authenticated_user(self):
-        cookie_header = self.headers.get("Cookie", "")
-        if not cookie_header:
-            return None
-        cookies = http.cookies.SimpleCookie(cookie_header)
-        morsel = cookies.get("driveweb_session")
-        if not morsel:
-            return None
-        return verify_session_token(morsel.value)
-
-    def require_auth(self):
-        user = self.authenticated_user()
-        if not user:
-            raise ApiError(401, "Not authenticated")
-        return user
-
     def dispatch_api(self, parsed, head=False):
         path = parsed.path
-        if path == "/api/login" and self.command == "POST":
-            self.login()
-            return
-
-        self.require_auth()
-
-        if path == "/api/logout" and self.command == "POST":
-            self.logout()
-        elif path == "/api/me" and self.command == "GET":
-            self.send_json({"username": CONFIG["username"]}, head=head)
-        elif path == "/api/health" and self.command == "GET":
+        if path == "/api/health" and self.command == "GET":
             self.health(head=head)
         elif path == "/api/list" and self.command == "GET":
             self.list_dir(parsed, head=head)
@@ -484,25 +340,6 @@ class DriveWebHandler(http.server.BaseHTTPRequestHandler):
             self.upload(parsed)
         else:
             raise ApiError(404, "Endpoint not found")
-
-    def login(self):
-        payload = self.read_json()
-        username = str(payload.get("username", ""))
-        password = str(payload.get("password", ""))
-        if username != CONFIG["username"] or not verify_password(password, CONFIG["password_hash"]):
-            raise ApiError(401, "Invalid username or password")
-        token = create_session_token(username)
-        cookie = (
-            f"driveweb_session={token}; Path=/; HttpOnly; SameSite=Lax; "
-            f"Max-Age={SESSION_SECONDS}"
-        )
-        self.send_json({"ok": True, "username": username}, headers={"Set-Cookie": cookie})
-
-    def logout(self):
-        self.send_json(
-            {"ok": True},
-            headers={"Set-Cookie": "driveweb_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"},
-        )
 
     def health(self, head=False):
         usage = shutil.disk_usage(ROOT)
@@ -843,8 +680,6 @@ class ThreadingHTTPServer(http.server.ThreadingHTTPServer):
 
 
 def run_server(host, port):
-    global CONFIG
-    CONFIG = load_config()
     if not ROOT.exists():
         raise SystemExit(f"Drive root does not exist: {ROOT}")
     server = ThreadingHTTPServer((host, port), DriveWebHandler)
@@ -858,24 +693,10 @@ def run_server(host, port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Drive Web file manager")
+    parser = argparse.ArgumentParser(description="Big Beautiful Drive file manager")
     parser.add_argument("--host", default=os.environ.get("DRIVEWEB_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("DRIVEWEB_PORT", DEFAULT_PORT)))
-    parser.add_argument("--init-config", action="store_true")
-    parser.add_argument("--reset-password", action="store_true")
-    parser.add_argument("--username", default=os.environ.get("DRIVEWEB_USER", "davis"))
     args = parser.parse_args()
-
-    if args.init_config or args.reset_password:
-        password = secrets.token_urlsafe(18)
-        created = create_config(args.username, password, overwrite=args.reset_password)
-        if created:
-            print(f"username={args.username}")
-            print(f"password={password}")
-            print(f"config={CONFIG_PATH}")
-        else:
-            print(f"config already exists at {CONFIG_PATH}")
-        return
 
     run_server(args.host, args.port)
 

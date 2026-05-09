@@ -1,5 +1,5 @@
 [Unit]
-Description=Drive Web file manager for Seagate20TB
+Description=Big Beautiful Drive file manager
 After=network-online.target tailscaled.service mnt-seagate20tb.mount
 Wants=network-online.target tailscaled.service
 RequiresMountsFor=/mnt/seagate20tb
