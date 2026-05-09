@@ -1,0 +1,23 @@
+[Unit]
+Description=Drive Web file manager for Seagate20TB
+After=network-online.target tailscaled.service mnt-seagate20tb.mount
+Wants=network-online.target tailscaled.service
+RequiresMountsFor=/mnt/seagate20tb
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=davis
+Group=davis
+WorkingDirectory=/home/davis/drive-web
+Environment=DRIVEWEB_ROOT=/mnt/seagate20tb
+Environment=DRIVEWEB_HOST=0.0.0.0
+Environment=DRIVEWEB_PORT=8730
+ExecStart=/usr/bin/python3 /home/davis/drive-web/server.py
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

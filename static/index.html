@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seagate20TB</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main id="loginView" class="login-view" hidden>
+      <form id="loginForm" class="login-card" autocomplete="on">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <h1>Seagate20TB</h1>
+        <label>
+          <span>Username</span>
+          <input id="username" name="username" autocomplete="username" required />
+        </label>
+        <label>
+          <span>Password</span>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+        <button class="primary full" type="submit">Sign in</button>
+        <p id="loginError" class="form-error" role="alert"></p>
+      </form>
+    </main>
+
+    <div id="appView" class="app-shell" hidden>
+      <header class="topbar">
+        <div class="topbar-title">
+          <div class="brand-mark small" aria-hidden="true"></div>
+          <div>
+            <strong>Seagate20TB</strong>
+            <span id="storageSummary">Checking drive</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="refreshButton" class="icon-button" title="Refresh" aria-label="Refresh"></button>
+          <button id="logoutButton" class="icon-button" title="Sign out" aria-label="Sign out"></button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside class="sidebar">
+          <button id="homeButton" class="sidebar-item active" type="button">
+            <span class="sidebar-icon" data-icon="hard-drive"></span>
+            <span>Drive root</span>
+          </button>
+          <div class="storage-card">
+            <div class="meter"><span id="storageMeter"></span></div>
+            <div id="storageNumbers"></div>
+          </div>
+        </aside>
+
+        <section class="file-surface" aria-label="File browser">
+          <div class="pathbar">
+            <button id="upButton" class="icon-button" title="Up one folder" aria-label="Up one folder"></button>
+            <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumb"></nav>
+          </div>
+
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <button id="uploadButton" class="tool-button" type="button"></button>
+              <button id="newFolderButton" class="tool-button" type="button"></button>
+              <button id="downloadButton" class="tool-button" type="button" disabled></button>
+            </div>
+            <div class="toolbar-group">
+              <button id="renameButton" class="tool-button" type="button" disabled></button>
+              <button id="moveButton" class="tool-button" type="button" disabled></button>
+              <button id="deleteButton" class="tool-button danger" type="button" disabled></button>
+            </div>
+            <label class="search-box">
+              <span data-icon="search"></span>
+              <input id="searchInput" type="search" placeholder="Search" autocomplete="off" />
+            </label>
+          </div>
+
+          <input id="fileInput" type="file" multiple hidden />
+
+          <div id="dropOverlay" class="drop-overlay" hidden>
+            <div>Drop files to upload</div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="file-table">
+              <thead>
+                <tr>
+                  <th class="select-col">
+                    <input id="selectAll" type="checkbox" aria-label="Select all" />
+                  </th>
+                  <th><button class="sort-button" data-sort="name" type="button">Name</button></th>
+                  <th><button class="sort-button" data-sort="modified" type="button">Modified</button></th>
+                  <th><button class="sort-button" data-sort="size" type="button">Size</button></th>
+                </tr>
+              </thead>
+              <tbody id="fileTableBody"></tbody>
+            </table>
+            <div id="emptyState" class="empty-state" hidden>No files</div>
+          </div>
+        </section>
+
+        <aside id="previewPanel" class="preview-panel">
+          <div class="preview-empty">
+            <span data-icon="file-search"></span>
+            <p>Select a file</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <dialog id="textDialog" class="dialog">
+      <form method="dialog">
+        <h2 id="textDialogTitle"></h2>
+        <label>
+          <span id="textDialogLabel"></span>
+          <input id="textDialogInput" />
+        </label>
+        <p id="textDialogError" class="form-error"></p>
+        <div class="dialog-actions">
+          <button value="cancel" type="submit">Cancel</button>
+          <button id="textDialogSubmit" class="primary" value="default" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="confirmDialog" class="dialog">
+      <form method="dialog">
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmMessage"></p>
+        <div class="dialog-actions">
+          <button value="cancel" type="submit">Cancel</button>
+          <button id="confirmSubmit" class="danger-fill" value="default" type="submit">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="moveDialog" class="dialog move-dialog">
+      <form method="dialog">
+        <h2>Move</h2>
+        <div class="move-destination">
+          <button id="moveUpButton" class="icon-button" type="button" title="Up" aria-label="Up"></button>
+          <nav id="moveBreadcrumbs" class="breadcrumbs"></nav>
+        </div>
+        <div id="moveFolderList" class="move-folder-list"></div>
+        <div class="dialog-actions">
+          <button value="cancel" type="submit">Cancel</button>
+          <button id="moveSubmit" class="primary" value="default" type="submit">Move here</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+    <div id="progressToast" class="progress-toast" hidden>
+      <div class="progress-label"><span id="progressText"></span><span id="progressPercent"></span></div>
+      <div class="progress-track"><span id="progressBar"></span></div>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
